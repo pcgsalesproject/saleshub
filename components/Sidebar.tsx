@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { logout } from "@/app/login/actions";
 import type { MenuKey } from "@/lib/menu-config";
+import SalesHubLogo from "@/components/SalesHubLogo";
 
 const COLLAPSE_KEY = "sh-sidebar-collapsed";
 
@@ -120,11 +121,9 @@ export default function Sidebar({ allowedMenus, isAdmin }: { allowedMenus: MenuK
       </button>
 
       <div className="flex flex-col items-center px-4 py-5 border-b border-white/10 overflow-hidden">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="/sidebar_logo.png"
-          alt="Saleshub"
-          className={`object-contain transition-all duration-200 ${collapsed ? "w-8" : "w-44"}`}
+        <SalesHubLogo
+          iconOnly={collapsed}
+          className={`transition-all duration-200 ${collapsed ? "w-8" : "w-44"}`}
         />
       </div>
 

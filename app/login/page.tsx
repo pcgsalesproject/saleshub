@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import SalesHubLogo from "@/components/SalesHubLogo";
 import Link from "next/link";
 import { useActionState, useEffect, useRef } from "react";
 import { login } from "./actions";
@@ -34,17 +34,9 @@ export default function LoginPage() {
       <div className="w-full max-w-sm">
 
         {/* Card */}
-        <div className="bg-white rounded-2xl px-8 pb-8 pt-4 shadow-xl">
-          <div className="flex flex-col items-center mb-1.5">
-            <Image
-              src="/logo.png"
-              alt="Saleshub"
-              width={200}
-              height={200}
-              className="object-contain"
-              priority
-              unoptimized
-            />
+        <div className="bg-white rounded-2xl px-8 pb-8 pt-8 shadow-xl">
+          <div className="flex flex-col items-center mb-6">
+            <SalesHubLogo onLight className="w-72" />
           </div>
 
           <form action={action} onSubmit={handleSubmit} className="space-y-5">
@@ -77,17 +69,22 @@ export default function LoginPage() {
               />
             </div>
 
-            <div className="flex items-center gap-2">
-              <input
-                ref={rememberRef}
-                id="remember"
-                name="remember"
-                type="checkbox"
-                className="w-4 h-4 accent-[#102E5A] cursor-pointer"
-              />
-              <label htmlFor="remember" className="text-sm text-gray-600 cursor-pointer">
-                จดจำฉันไว้
-              </label>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <input
+                  ref={rememberRef}
+                  id="remember"
+                  name="remember"
+                  type="checkbox"
+                  className="w-4 h-4 accent-[#102E5A] cursor-pointer"
+                />
+                <label htmlFor="remember" className="text-sm text-gray-600 cursor-pointer">
+                  จดจำฉันไว้
+                </label>
+              </div>
+              <Link href="/forgot-password" className="text-sm text-[#102E5A] hover:underline">
+                ลืมรหัสผ่าน?
+              </Link>
             </div>
 
             {state?.error && (
@@ -96,17 +93,11 @@ export default function LoginPage() {
               </p>
             )}
 
-            <div className="text-right">
-              <Link href="/forgot-password" className="text-sm text-[#102E5A] hover:underline">
-                ลืมรหัสผ่าน?
-              </Link>
-            </div>
-
             <div className="flex justify-center">
             <button
               type="submit"
               disabled={pending}
-              className="btn-primary px-8 py-3 mt-2 disabled:opacity-60"
+              className="btn-primary px-8 py-3 mt-1 disabled:opacity-60"
             >
               {pending ? "กำลังเข้าสู่ระบบ…" : "เข้าสู่ระบบ"}
             </button>
