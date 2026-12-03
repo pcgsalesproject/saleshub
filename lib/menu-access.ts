@@ -31,14 +31,14 @@ export function homePathFor(menus: MenuKey[]): string | null {
   return first ? MENU_HOME[first.key] : null;
 }
 
-// Where to send someone right after signing in: Admin keeps Sales Admin, Viewer lands on
+// Where to send someone right after signing in: Admin lands on the Dashboard, Viewer lands on
 // the first menu they can view.
 export async function getLandingPath(email: string): Promise<string> {
   const [user] = await sql<{ role: Role; menu_keys: string[] }[]>`
     SELECT role, menu_keys FROM users WHERE lower(email) = ${email.toLowerCase()} AND is_active LIMIT 1
   `;
   if (!user) return "/dashboard";
-  if (user.role === "admin") return "/sales-admin";
+  if (user.role === "admin") return "/dashboard";
   const menus = user.menu_keys.filter((key): key is MenuKey => ALL_MENU_KEYS.includes(key as MenuKey));
   return homePathFor(menus) ?? "/dashboard";
 }

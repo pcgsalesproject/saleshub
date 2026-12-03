@@ -17,6 +17,32 @@ export async function lookupName(q: Queryable, type: ChangeTypeDef, id: unknown)
   return (row?.name as string | undefined) ?? null;
 }
 
+/** Writes a phone-number change to the history timeline. Never throws: a missing history table must not block the save. */
+export async function recordPhoneChange(
+  tx: postgres.TransactionSql,
+  employeeId: number,
+  oldPhone: string | null,
+  newPhone: string | null,
+  actor: string | null,
+  reason: string | null = null,
+  effectiveDate: string | null = null
+): Promise<void> {
+  const from = oldPhone?.trim() || null;
+  const to = newPhone?.trim() || null;
+  if (from === to) return;
+  try {
+    await tx.savepoint(async (sp) => {
+      await sp`
+        INSERT INTO employee_change_history
+          (employee_id, change_type, old_value, new_value, effective_date, reason, status, applied_at, recorded_by)
+        VALUES (${employeeId}, 'phone_change', ${sp.json({ id: null, name: from })}, ${sp.json({ id: null, name: to })},
+                COALESCE(${effectiveDate}::date, CURRENT_DATE), ${reason}, 'applied', NOW(), ${actor})`;
+    });
+  } catch (error) {
+    console.error("Failed to write phone change history:", error);
+  }
+}
+
 /**
  * Future-dated changes stay "pending" until their effective date. There is no scheduler,
  * so due rows are applied the next time the employee page is opened.

@@ -41,6 +41,22 @@ export const CHANGE_TYPES: ChangeTypeDef[] = [
   },
 ];
 
+/** History rows also include phone changes, which have no master table and so no entry in CHANGE_TYPES. */
+export type HistoryTypeKey = ChangeTypeKey | "phone_change";
+
+export interface HistoryTypeDisplay {
+  key: HistoryTypeKey;
+  label: string;
+  dot: string;
+  chip: string;
+  tint: string;
+}
+
+export const PHONE_CHANGE_DISPLAY: HistoryTypeDisplay = {
+  key: "phone_change", label: "เปลี่ยนเบอร์โทรศัพท์",
+  dot: "bg-orange-500", chip: "bg-orange-50 text-orange-700", tint: "bg-orange-50/70 border-orange-100",
+};
+
 export interface ChangeSnapshot {
   id: number | null;
   name: string | null;
@@ -48,7 +64,7 @@ export interface ChangeSnapshot {
 
 export interface ChangeHistoryRow {
   id: number;
-  change_type: ChangeTypeKey;
+  change_type: HistoryTypeKey;
   old_value: ChangeSnapshot;
   new_value: ChangeSnapshot;
   effective_date: string; // YYYY-MM-DD

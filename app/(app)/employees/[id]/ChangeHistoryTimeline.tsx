@@ -5,7 +5,10 @@ import { createPortal } from "react-dom";
 import type { FormActionState } from "@/lib/actions/assets";
 import {
   CHANGE_TYPES,
+  PHONE_CHANGE_DISPLAY,
   type ChangeHistoryRow,
+  type HistoryTypeDisplay,
+  type HistoryTypeKey,
   type ChangeTypeDef,
   type ChangeTypeKey,
   type MasterOption,
@@ -31,7 +34,9 @@ function todayBangkok() {
   return new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Bangkok" });
 }
 
-const ICON_PATHS: Record<ChangeTypeKey, string> = {
+const ICON_PATHS: Record<HistoryTypeKey, string> = {
+  phone_change:
+    "M2.25 6.75c0 8.284 6.716 15 15 15h2.25a2.25 2.25 0 002.25-2.25v-1.372c0-.516-.351-.966-.852-1.091l-4.423-1.106c-.44-.11-.902.055-1.173.417l-.97 1.293c-.282.376-.769.542-1.21.38a12.035 12.035 0 01-7.143-7.143c-.162-.441.004-.928.38-1.21l1.293-.97c.363-.271.527-.734.417-1.173L6.963 3.102a1.125 1.125 0 00-1.091-.852H4.5A2.25 2.25 0 002.25 4.5v2.25z",
   department_transfer:
     "M3.75 21h16.5M4.5 3h15v18h-15V3zM8.25 7.5h1.5m4.5 0h1.5M8.25 11.25h1.5m4.5 0h1.5M8.25 15h1.5m4.5 0h1.5",
   sales_area_transfer:
@@ -39,7 +44,7 @@ const ICON_PATHS: Record<ChangeTypeKey, string> = {
   position_adjustment: "M3 13.125h4.5V21H3v-7.875zM9.75 8.625h4.5V21h-4.5V8.625zM16.5 3.75H21V21h-4.5V3.75z",
 };
 
-function TypeIcon({ type, className = "h-4 w-4" }: { type: ChangeTypeKey; className?: string }) {
+function TypeIcon({ type, className = "h-4 w-4" }: { type: HistoryTypeKey; className?: string }) {
   return (
     <svg fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24" className={className}>
       <path strokeLinecap="round" strokeLinejoin="round" d={ICON_PATHS[type]} />
@@ -47,10 +52,12 @@ function TypeIcon({ type, className = "h-4 w-4" }: { type: ChangeTypeKey; classN
   );
 }
 
+const HISTORY_TYPES: HistoryTypeDisplay[] = [...CHANGE_TYPES, PHONE_CHANGE_DISPLAY];
+const historyTypeOf = (key: HistoryTypeKey) => HISTORY_TYPES.find((t) => t.key === key)!;
 const typeOf = (key: ChangeTypeKey) => CHANGE_TYPES.find((t) => t.key === key)!;
 
 export default function ChangeHistoryTimeline({ rows, action, canEdit, current, options }: Props) {
-  const [filter, setFilter] = useState<ChangeTypeKey | "all">("all");
+  const [filter, setFilter] = useState<HistoryTypeKey | "all">("all");
   const [open, setOpen] = useState(false);
 
   const visible = filter === "all" ? rows : rows.filter((r) => r.change_type === filter);
@@ -71,7 +78,7 @@ export default function ChangeHistoryTimeline({ rows, action, canEdit, current, 
 
       {rows.length > 0 && (
         <div className="flex flex-wrap gap-2 mb-6">
-          {([{ key: "all", label: "ทั้งหมด" }, ...CHANGE_TYPES] as { key: ChangeTypeKey | "all"; label: string }[]).map((t) => {
+          {([{ key: "all", label: "ทั้งหมด" }, ...HISTORY_TYPES] as { key: HistoryTypeKey | "all"; label: string }[]).map((t) => {
             const count = t.key === "all" ? rows.length : rows.filter((r) => r.change_type === t.key).length;
             return (
               <button
@@ -108,7 +115,7 @@ export default function ChangeHistoryTimeline({ rows, action, canEdit, current, 
           {/* vertical line behind the icons */}
           <span aria-hidden className="absolute left-5 top-5 bottom-5 w-0.5 -translate-x-1/2 bg-gray-200" />
           {visible.map((r) => {
-            const t = typeOf(r.change_type);
+            const t = historyTypeOf(r.change_type);
             return (
               <li key={r.id} className="relative flex gap-4 pb-4 last:pb-0">
                 <span className={`z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white ${t.dot}`}>

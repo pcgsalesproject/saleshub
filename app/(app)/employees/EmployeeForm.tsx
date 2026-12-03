@@ -16,10 +16,13 @@ interface Props {
 const PREFIX_TH_OPTIONS = ["นาย", "นาง", "นางสาว"];
 const PREFIX_EN_OPTIONS = ["Mr.", "Mrs.", "Miss", "Ms."];
 
-function SectionTitle({ children }: { children: React.ReactNode }) {
+function SectionTitle({ children, iconPath }: { children: React.ReactNode; iconPath: string }) {
   return (
     <div className="flex items-center gap-3 mb-5">
-      <span className="text-sm font-semibold text-[#102E5A] uppercase tracking-wide whitespace-nowrap">
+      <span className="flex items-center gap-2 text-sm font-semibold text-[#102E5A] uppercase tracking-wide whitespace-nowrap">
+        <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24" aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" d={iconPath} />
+        </svg>
         {children}
       </span>
       <div className="flex-1 h-px bg-gray-200" />
@@ -43,7 +46,7 @@ export default function EmployeeForm({ action, departments, positions, salesArea
 
       {/* ════════════════ ข้อมูลพนักงาน ════════════════ */}
       <section>
-        <SectionTitle>ข้อมูลพนักงาน</SectionTitle>
+        <SectionTitle iconPath="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z">ข้อมูลพนักงาน</SectionTitle>
 
         {/* Row 1 — รหัสพนักงาน + วันที่เริ่มงาน + สถานะ + วันที่ลาออก */}
         <div className="grid grid-cols-4 gap-5 mb-5">
@@ -140,7 +143,7 @@ export default function EmployeeForm({ action, departments, positions, salesArea
         </div>
 
         {/* Row 3 — Prefix (EN) | First Name | Last Name */}
-        <div className="grid grid-cols-4 gap-4">
+        <div className="grid grid-cols-4 gap-4 mb-5">
           <div>
             <Label text="Prefix" />
             <select
@@ -173,28 +176,15 @@ export default function EmployeeForm({ action, departments, positions, salesArea
             />
           </div>
         </div>
-      </section>
 
-      {/* ════════════════ ข้อมูลส่วนตัว ════════════════ */}
-      <section>
-        <SectionTitle>ข้อมูลส่วนตัว</SectionTitle>
-        <div className="grid grid-cols-2 gap-5">
+        {/* Row 4 — วันเกิด | เพศ | เลขบัตรประชาชน */}
+        <div className="grid grid-cols-4 gap-4">
           <div>
             <Label text="วัน / เดือน / ปีเกิด" />
             <input
               type="date"
               name="date_of_birth"
               defaultValue={employee?.date_of_birth ? new Date(employee.date_of_birth).toISOString().slice(0, 10) : ""}
-              className={inputCls}
-            />
-          </div>
-          <div>
-            <Label text="เลขบัตรประชาชน" />
-            <input
-              name="national_id"
-              defaultValue={employee?.national_id ?? ""}
-              maxLength={13}
-              placeholder="x-xxxx-xxxxx-xx-x"
               className={inputCls}
             />
           </div>
@@ -210,6 +200,23 @@ export default function EmployeeForm({ action, departments, positions, salesArea
               <option value="female">หญิง</option>
             </select>
           </div>
+          <div className="col-span-2">
+            <Label text="เลขบัตรประชาชน" />
+            <input
+              name="national_id"
+              defaultValue={employee?.national_id ?? ""}
+              maxLength={13}
+              placeholder="x-xxxx-xxxxx-xx-x"
+              className={inputCls}
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* ════════════════ ข้อมูลการติดต่อ ════════════════ */}
+      <section>
+        <SectionTitle iconPath="M2.25 6.75c0 8.284 6.716 15 15 15h2.25a2.25 2.25 0 002.25-2.25v-1.372c0-.516-.351-.966-.852-1.091l-4.423-1.106c-.44-.11-.902.055-1.173.417l-.97 1.293c-.282.376-.769.542-1.21.38a12.035 12.035 0 01-7.143-7.143c-.162-.441.004-.928.38-1.21l1.293-.97c.363-.271.527-.734.417-1.173L6.963 3.102a1.125 1.125 0 00-1.091-.852H4.5A2.25 2.25 0 002.25 4.5v2.25z">ข้อมูลการติดต่อ</SectionTitle>
+        <div className="grid grid-cols-2 gap-5">
           <div>
             <Label text="เบอร์โทรศัพท์" />
             <input
@@ -235,7 +242,7 @@ export default function EmployeeForm({ action, departments, positions, salesArea
 
       {/* ════════════════ ข้อมูลการทำงาน ════════════════ */}
       <section>
-        <SectionTitle>ข้อมูลการทำงาน</SectionTitle>
+        <SectionTitle iconPath="M20.25 14.15v4.25c0 1.094-.787 2.036-1.872 2.18-2.087.277-4.216.42-6.378.42s-4.291-.143-6.378-.42c-1.085-.144-1.872-1.086-1.872-2.18v-4.25m16.5 0a2.18 2.18 0 00.75-1.661V8.706c0-1.081-.768-2.015-1.837-2.175a48.114 48.114 0 00-3.413-.387m4.5 8.006c-.194.165-.42.295-.673.38A23.978 23.978 0 0112 15.75c-2.648 0-5.195-.429-7.577-1.22a2.016 2.016 0 01-.673-.38m0 0A2.18 2.18 0 013 12.489V8.706c0-1.081.768-2.015 1.837-2.175a48.111 48.111 0 013.413-.387m7.5 0V5.25A2.25 2.25 0 0013.5 3h-3a2.25 2.25 0 00-2.25 2.25v.894m7.5 0a48.667 48.667 0 00-7.5 0M12 12.75h.008v.008H12v-.008z">ข้อมูลการทำงาน</SectionTitle>
         <div className="grid grid-cols-2 gap-5">
           <div>
             <Label text="ฝ่าย" />

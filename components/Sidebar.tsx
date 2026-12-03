@@ -14,26 +14,10 @@ interface NavItem {
   label: string;
   overviewHref: string;
   icon: React.ReactNode;
-  children: { label: string; href: string; menuKey?: MenuKey }[];
+  children: { label: string; href: string; menuKey?: MenuKey; adminOnly?: boolean }[];
 }
 
 const navItems: NavItem[] = [
-  {
-    menuKey: "sales_admin",
-    label: "Sales Admin",
-    overviewHref: "/sales-admin",
-    icon: (
-      <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M9 17.25v1.007a3 3 0 01-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0115 18.257V17.25m6-12V15a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 15V5.25m18 0A2.25 2.25 0 0018.75 3H5.25A2.25 2.25 0 003 5.25m18 0V12a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 12V5.25" />
-      </svg>
-    ),
-    children: [
-      { label: "Admin TT", href: "/sales-admin/tt" },
-      { label: "Admin CLM", href: "/sales-admin/clm" },
-      { label: "System Admin", href: "/sales-admin/system" },
-      { label: "Admin MT", href: "/sales-admin/mt" },
-    ],
-  },
   {
     menuKey: "employees",
     label: "Employee",
@@ -45,6 +29,8 @@ const navItems: NavItem[] = [
     ),
     children: [
       { label: "Employee Information", href: "/employees/information" },
+      { label: "Bulk Employee Update", href: "/employees/bulk-update", adminOnly: true },
+      { label: "Export Employee", href: "/employees/export", adminOnly: true },
     ],
   },
   {
@@ -121,10 +107,12 @@ export default function Sidebar({ allowedMenus, isAdmin }: { allowedMenus: MenuK
       </button>
 
       <div className="flex flex-col items-center px-4 py-5 border-b border-white/10 overflow-hidden">
-        <SalesHubLogo
-          iconOnly={collapsed}
-          className={`transition-all duration-200 ${collapsed ? "w-8" : "w-44"}`}
-        />
+        <Link href="/dashboard" aria-label="Dashboard">
+          <SalesHubLogo
+            iconOnly={collapsed}
+            className={`transition-all duration-200 ${collapsed ? "w-8" : "w-44"}`}
+          />
+        </Link>
       </div>
 
       <nav className="flex-1 px-3 py-4 space-y-1">
@@ -170,7 +158,7 @@ export default function Sidebar({ allowedMenus, isAdmin }: { allowedMenus: MenuK
               </div>
               {open && !collapsed && (
                 <div className="mt-1 ml-5 space-y-1 border-l border-white/10 pl-3">
-                  {item.children.filter((child) => allowedMenus.includes(child.menuKey ?? item.menuKey)).map((child) => {
+                  {item.children.filter((child) => allowedMenus.includes(child.menuKey ?? item.menuKey) && (!child.adminOnly || isAdmin)).map((child) => {
                     const active = isChildActive(child.href);
                     return (
                       <Link

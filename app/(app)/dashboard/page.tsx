@@ -1,5 +1,3 @@
-import Link from "next/link";
-import Header from "@/components/Header";
 import { redirect } from "next/navigation";
 import sql from "@/lib/db";
 import { getAllowedMenus, homePathFor } from "@/lib/menu-access";
@@ -12,67 +10,72 @@ interface DashboardStats {
   active_employees: number;
   assets: number;
   assigned_assets: number;
-  repair_assets: number;
   inactive_assets: number;
   expiring_soon: number;
-  open_rounds: number;
+  new_employees: number;
+  new_assets: number;
 }
 
-interface RecentAssignment {
-  id: number;
-  asset_id: number;
-  asset_tag: string;
-  asset_name: string;
-  employee_id: number;
-  employee_name: string;
-  assigned_at: string | null;
+interface CountRow {
+  label: string;
+  count: number;
 }
 
 async function getDashboardData() {
-  const [[stats], recentAssignments] = await Promise.all([
+  const [[stats], departments, categories] = await Promise.all([
     sql<DashboardStats[]>`
       SELECT
         (SELECT COUNT(*) FROM employees)::int AS employees,
         (SELECT COUNT(*) FROM employees WHERE is_active)::int AS active_employees,
         (SELECT COUNT(*) FROM assets)::int AS assets,
         (SELECT COUNT(DISTINCT asset_id) FROM asset_assignments WHERE returned_at IS NULL)::int AS assigned_assets,
-        (SELECT COUNT(*) FROM assets WHERE status = 'repair')::int AS repair_assets,
         (SELECT COUNT(*) FROM assets WHERE status IN ('damaged', 'retired'))::int AS inactive_assets,
         (SELECT COUNT(*) FROM assets WHERE warranty_expiry IS NOT NULL AND warranty_expiry >= CURRENT_DATE AND warranty_expiry <= CURRENT_DATE + INTERVAL '30 days')::int AS expiring_soon,
-        (SELECT COUNT(*) FROM inspection_rounds WHERE status = 'open')::int AS open_rounds
+        (SELECT COUNT(*) FROM employees WHERE is_active AND start_date >= date_trunc('month', CURRENT_DATE))::int AS new_employees,
+        (SELECT COUNT(*) FROM assets WHERE COALESCE(purchase_date, created_at::date) >= date_trunc('month', CURRENT_DATE))::int AS new_assets
     `,
-    sql<RecentAssignment[]>`
-      SELECT
-        aa.id,
-        a.id AS asset_id,
-        a.asset_tag,
-        a.asset_name,
-        e.id AS employee_id,
-        TRIM(CONCAT(e.prefix_th, ' ', e.first_name, ' ', e.last_name)) AS employee_name,
-        aa.assigned_at
-      FROM asset_assignments aa
-      JOIN assets a ON a.id = aa.asset_id
-      JOIN employees e ON e.id = aa.employee_id
-      ORDER BY aa.assigned_at DESC NULLS LAST, aa.id DESC
-      LIMIT 5
+    sql<CountRow[]>`
+      SELECT COALESCE(d.name, 'ไม่ระบุ') AS label, COUNT(*)::int AS count
+      FROM employees e
+      LEFT JOIN departments d ON d.id = e.department_id
+      WHERE e.is_active
+      GROUP BY d.name
+      ORDER BY count DESC, label
+    `,
+    sql<CountRow[]>`
+      SELECT COALESCE(t.name, 'ไม่ระบุ') AS label, COUNT(*)::int AS count
+      FROM assets a
+      LEFT JOIN asset_types t ON t.id = a.asset_type_id
+      GROUP BY t.name
+      ORDER BY count DESC, label
     `,
   ]);
 
-  return { stats, recentAssignments };
+  return { stats, departments, categories };
 }
 
-function formatDate(v?: string | null) {
-  if (!v) return "—";
-  const d = new Date(v);
-  return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+const CATEGORY_COLORS = ["#0B3D91", "#3B82F6", "#5EC9C0", "#6366B8", "#9CA3AF", "#D1D5DB"];
+const MAX_DEPARTMENTS = 10;
+const MAX_CATEGORIES = 5;
+
+// Keep the top rows and fold the rest into one "Others" row.
+function topWithOthers(rows: CountRow[], max: number, othersLabel: string): CountRow[] {
+  if (rows.length <= max) return rows;
+  const rest = rows.slice(max).reduce((sum, r) => sum + r.count, 0);
+  return [...rows.slice(0, max), { label: othersLabel, count: rest }];
 }
 
-function StatCard({ label, value, sub }: { label: string; value: number; sub: string }) {
+function StatCard({ label, value, delta, icon }: { label: string; value: number; delta: number; icon: React.ReactNode }) {
   return (
-    <div className="rounded-xl border border-gray-200 bg-white p-5">
-      <p className="text-sm font-medium text-gray-500">{label}</p>
-      <p className="mt-2 text-3xl font-semibold text-gray-900">{value.toLocaleString()}</p>
-      <p className="mt-1 text-xs text-gray-400">{sub}</p>
+    <div className="flex items-center gap-5 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+      <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-[#0B3D91]">{icon}</div>
+      <div>
+        <p className="text-sm font-medium text-gray-600">{label}</p>
+        <div className="mt-1 flex items-baseline gap-3">
+          <p className="text-4xl font-bold text-gray-900">{value.toLocaleString()}</p>
+          <p className="text-xs font-medium text-green-600">▲ +{delta.toLocaleString()} <span className="text-gray-400">(เดือนนี้)</span></p>
+        </div>
+      </div>
     </div>
   );
 }
@@ -90,72 +93,110 @@ export default async function DashboardPage() {
     );
   }
 
-  const { stats, recentAssignments } = await getDashboardData();
-  const availableAssets = Math.max(stats.assets - stats.assigned_assets - stats.repair_assets - stats.inactive_assets, 0);
+  const { stats, departments, categories } = await getDashboardData();
+
+  // Departments folded into one row each, then ranked as usual.
+  const DEPT_GROUPS: { label: string; match: RegExp }[] = [
+    { label: "MT.", match: /MT\.[123]?$/ },
+    { label: "CLM", match: /พม่า|ลาว|กัมพูชา|กัมภูชา/ },
+  ];
+  const merged: CountRow[] = [];
+  const groupTotals = DEPT_GROUPS.map(() => 0);
+  for (const r of departments) {
+    const g = DEPT_GROUPS.findIndex((grp) => grp.match.test(r.label));
+    if (g === -1) merged.push(r);
+    else groupTotals[g] += r.count;
+  }
+  DEPT_GROUPS.forEach((grp, i) => {
+    if (groupTotals[i] > 0) merged.push({ label: grp.label, count: groupTotals[i] });
+  });
+  merged.sort((x, y) => y.count - x.count);
+  const deptRows = topWithOthers(merged, MAX_DEPARTMENTS, "Others");
+  const deptMax = Math.max(...deptRows.map((r) => r.count), 1);
+  const catRows = topWithOthers(categories, MAX_CATEGORIES, "Other");
+  const catTotal = catRows.reduce((sum, r) => sum + r.count, 0);
+  const donut = catRows
+    .map((r, i) => {
+      const before = catRows.slice(0, i).reduce((n, x) => n + x.count, 0);
+      const from = (before / (catTotal || 1)) * 100;
+      const to = ((before + r.count) / (catTotal || 1)) * 100;
+      return `${CATEGORY_COLORS[i]} ${from}% ${to}%`;
+    })
+    .join(", ");
 
   return (
     <div>
-      <Header title="Dashboard" subtitle="ภาพรวมพนักงานและทรัพย์สิน" />
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="พนักงานทั้งหมด" value={stats.employees} sub={`${stats.active_employees.toLocaleString()} คนยังปฏิบัติงาน`} />
-        <StatCard label="ทรัพย์สินทั้งหมด" value={stats.assets} sub={`${stats.assigned_assets.toLocaleString()} รายการถูกมอบหมายแล้ว`} />
-        <StatCard label="พร้อมมอบหมาย" value={availableAssets} sub="ไม่นับรายการซ่อมและรายการที่ใช้งานอยู่" />
-        <StatCard label="ใกล้หมดประกัน" value={stats.expiring_soon} sub="ภายใน 30 วัน" />
+      <div className="mb-6 rounded-3xl bg-gradient-to-r from-blue-50 via-white to-blue-50 px-6 py-8 sm:px-8">
+        <h1 className="text-4xl font-bold tracking-tight text-[#102E5A]">SalesHub Overview</h1>
+        <p className="mt-2 text-base text-gray-600">ภาพรวมข้อมูลพนักงานและทรัพย์สินขององค์กร</p>
       </div>
 
-      <div className="mt-6 grid grid-cols-1 gap-4 xl:grid-cols-[2fr_1fr]">
-        <section className="rounded-xl border border-gray-200 bg-white p-5">
-          <div className="mb-4 flex items-center justify-between gap-3">
-            <h2 className="text-base font-semibold text-gray-900">การมอบหมายล่าสุด</h2>
-            <Link href="/assignments" className="text-sm font-medium text-[#102E5A] hover:underline">ดูทั้งหมด</Link>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <StatCard
+          label="Total Employees"
+          value={stats.active_employees}
+          delta={stats.new_employees}
+          icon={
+            <svg className="h-9 w-9" fill="none" stroke="currentColor" strokeWidth={1.6} viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a4 4 0 00-5-3.87M9 20H4v-2a4 4 0 015-3.87m6-4a4 4 0 11-8 0 4 4 0 018 0zm6 4a2 2 0 100-4 2 2 0 000 4zm-12 0a2 2 0 100-4 2 2 0 000 4z" />
+            </svg>
+          }
+        />
+        <StatCard
+          label="Total Assets"
+          value={stats.assets}
+          delta={stats.new_assets}
+          icon={
+            <svg className="h-9 w-9" fill="none" stroke="currentColor" strokeWidth={1.6} viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+            </svg>
+          }
+        />
+      </div>
+
+      <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+          <h2 className="text-lg font-semibold text-gray-900">Workforce by Department</h2>
+          <p className="text-sm text-gray-500">จำนวนพนักงานแยกตามแผนก</p>
+          <div className="mt-4 space-y-2">
+            {deptRows.map((r, i) => (
+              <div key={r.label} className="flex items-center gap-3 text-sm">
+                <span className="w-40 shrink-0 truncate text-right text-gray-700" title={r.label}>{r.label}</span>
+                <div className="h-4 flex-1">
+                  <div
+                    className="h-full rounded-sm bg-blue-600"
+                    style={{ width: `${(r.count / deptMax) * 100}%`, opacity: Math.max(1 - i * 0.12, 0.35) }}
+                  />
+                </div>
+                <span className="w-8 font-semibold text-gray-900">{r.count}</span>
+              </div>
+            ))}
           </div>
-          {recentAssignments.length === 0 ? (
-            <p className="py-8 text-center text-sm text-gray-400">ยังไม่มีประวัติการมอบหมาย</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[620px] text-sm">
-                <thead>
-                  <tr className="border-b border-gray-100 text-left text-xs font-semibold text-gray-500">
-                    <th className="py-2 pr-4">วันที่</th>
-                    <th className="py-2 pr-4">ทรัพย์สิน</th>
-                    <th className="py-2 pr-4">ผู้รับ</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {recentAssignments.map((item) => (
-                    <tr key={item.id} className="border-b border-gray-50 last:border-0">
-                      <td className="py-3 pr-4 text-gray-500">{formatDate(item.assigned_at)}</td>
-                      <td className="py-3 pr-4">
-                        <Link href={`/assets/${item.asset_id}`} className="font-medium text-gray-900 hover:text-[#102E5A] hover:underline">
-                          {item.asset_name}
-                        </Link>
-                        <div className="font-mono text-xs text-gray-400">{item.asset_tag}</div>
-                      </td>
-                      <td className="py-3 pr-4">
-                        <Link href={`/employees/${item.employee_id}?tab=assignments`} className="text-gray-700 hover:text-[#102E5A] hover:underline">
-                          {item.employee_name}
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
         </section>
 
-        <section className="rounded-xl border border-gray-200 bg-white p-5">
-          <h2 className="text-base font-semibold text-gray-900">สถานะที่ควรติดตาม</h2>
-          <div className="mt-4 space-y-3 text-sm">
-            <div className="flex items-center justify-between rounded-lg bg-orange-50 px-3 py-2 text-orange-700">
-              <span>ทรัพย์สินอยู่ระหว่างซ่อม</span>
-              <span className="font-semibold">{stats.repair_assets.toLocaleString()}</span>
+        <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+          <h2 className="text-lg font-semibold text-gray-900">Assets by Category</h2>
+          <p className="text-sm text-gray-500">จำนวนทรัพย์สินแยกตามประเภท</p>
+          <div className="mt-5 flex flex-col items-center gap-6 sm:flex-row">
+            <div
+              className="relative h-44 w-44 shrink-0 rounded-full"
+              style={{ background: `conic-gradient(${donut || "#E5E7EB 0% 100%"})` }}
+            >
+              <div className="absolute inset-[22%] flex flex-col items-center justify-center rounded-full bg-white">
+                <span className="text-3xl font-bold text-gray-900">{catTotal.toLocaleString()}</span>
+                <span className="text-xs text-gray-500">Assets</span>
+              </div>
             </div>
-            <div className="flex items-center justify-between rounded-lg bg-blue-50 px-3 py-2 text-blue-700">
-              <span>รอบตรวจทรัพย์สินที่เปิดอยู่</span>
-              <span className="font-semibold">{stats.open_rounds.toLocaleString()}</span>
-            </div>
+            <ul className="w-full flex-1 divide-y divide-gray-100 text-sm">
+              {catRows.map((r, i) => (
+                <li key={r.label} className="flex items-center gap-3 py-2">
+                  <span className="h-3 w-3 rounded-sm" style={{ background: CATEGORY_COLORS[i] }} />
+                  <span className="flex-1 truncate text-gray-700">{r.label}</span>
+                  <span className="font-semibold text-gray-900">{r.count.toLocaleString()}</span>
+                  <span className="w-14 text-right text-gray-400">{((r.count / (catTotal || 1)) * 100).toFixed(1)}%</span>
+                </li>
+              ))}
+            </ul>
           </div>
         </section>
       </div>

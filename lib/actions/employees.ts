@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/roles";
 import type { FormActionState } from "@/lib/actions/assets";
 import { CHANGE_TYPES } from "@/lib/employee-change-types";
-import { currentUserEmail, lookupName } from "@/lib/employee-change-server";
+import { currentUserEmail, lookupName, recordPhoneChange } from "@/lib/employee-change-server";
 
 const PHOTO_BUCKET = "employee-photos";
 
@@ -147,8 +147,9 @@ export async function updateEmployee(id: number, formData: FormData) {
       `;
     }
     if (prev) {
-      // Org changes made from the edit form also land in the history timeline
+      // Org and phone changes made from the edit form also land in the history timeline
       const actor = await currentUserEmail();
+      await recordPhoneChange(tx, id, prev.phone, f.phone, actor);
       for (const type of CHANGE_TYPES) {
         const oldId = prev[type.column] ?? null;
         const newId = f[type.column];
@@ -304,4 +305,134 @@ export async function recordEmployeeChange(
   revalidatePath("/employees");
   revalidatePath("/employees/information");
   return {};
+}
+
+export interface BulkEmployeeUpdate {
+  id: number;
+  sales_area_id?: number | null;
+  position_id?: number | null;
+  department_id?: number | null;
+  phone?: string | null;
+  is_active?: boolean;
+}
+
+/** Applies inline edits from the Bulk Employee Update page in one transaction. Only the keys present on each row are touched. */
+export async function bulkUpdateEmployees(
+  updates: BulkEmployeeUpdate[],
+  effectiveDate: string
+): Promise<{ ok: true; updated: number } | { ok: false; error: string }> {
+  try {
+    await requireRole("admin");
+  } catch {
+    return { ok: false, error: "คุณไม่มีสิทธิ์ดำเนินการนี้" };
+  }
+  if (!Array.isArray(updates) || updates.length === 0) return { ok: false, error: "ไม่มีข้อมูลที่ต้องบันทึก" };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(effectiveDate) || Number.isNaN(Date.parse(effectiveDate))) {
+    return { ok: false, error: "กรุณาระบุวันที่มีผล" };
+  }
+
+  const actor = await currentUserEmail();
+  const orgKeys = ["department_id", "position_id", "sales_area_id"] as const;
+
+  try {
+    const [{ future }] = await sql`SELECT ${effectiveDate}::date > (NOW() AT TIME ZONE 'Asia/Bangkok')::date AS future`;
+    // Phone and status have no "pending" mechanism, so they cannot be scheduled ahead.
+    if (future && updates.some((u) => u.phone !== undefined || u.is_active !== undefined)) {
+      return { ok: false, error: "เบอร์โทรศัพท์และสถานะไม่รองรับวันที่มีผลล่วงหน้า กรุณาใช้วันที่ไม่เกินวันนี้" };
+    }
+
+    const updated = await sql.begin(async (tx) => {
+      let count = 0;
+      for (const u of updates) {
+        if (!Number.isInteger(u.id)) continue;
+        const [prev] = await tx`
+          SELECT phone, department_id, position_id, sales_area_id, is_active
+          FROM employees WHERE id = ${u.id} FOR UPDATE`;
+        if (!prev) continue;
+
+        const next = {
+          department_id: u.department_id !== undefined ? u.department_id : prev.department_id,
+          position_id: u.position_id !== undefined ? u.position_id : prev.position_id,
+          sales_area_id: u.sales_area_id !== undefined ? u.sales_area_id : prev.sales_area_id,
+          phone: u.phone !== undefined ? (u.phone?.trim() || null) : prev.phone,
+          is_active: u.is_active !== undefined ? !!u.is_active : prev.is_active,
+        };
+
+        // Org columns written to the employee now. A future date keeps the old value (the change
+        // stays pending), and a backdated entry must not overwrite a newer change already in effect.
+        const applied = { department_id: prev.department_id, position_id: prev.position_id, sales_area_id: prev.sales_area_id };
+        for (const type of CHANGE_TYPES) {
+          if (!orgKeys.includes(type.column)) continue;
+          const oldId = prev[type.column] ?? null;
+          const newId = next[type.column] ?? null;
+          if (oldId === newId) continue;
+
+          let newer = false;
+          if (!future) {
+            try {
+              newer = await tx.savepoint(async (sp) => {
+                const [row] = await sp`
+                  SELECT 1 FROM employee_change_history
+                  WHERE employee_id = ${u.id} AND change_type = ${type.key}
+                    AND status = 'applied' AND effective_date > ${effectiveDate}::date`;
+                return !!row;
+              });
+            } catch {
+              // history table not migrated yet — treat as no newer change
+            }
+          }
+          if (!future && !newer) applied[type.column] = newId;
+
+          const write = async (q: typeof tx) => {
+            const [from, to] = await Promise.all([lookupName(q, type, oldId), lookupName(q, type, newId)]);
+            await q`
+              INSERT INTO employee_change_history
+                (employee_id, change_type, old_value, new_value, effective_date, reason, status, applied_at, recorded_by)
+              VALUES (${u.id}, ${type.key}, ${q.json({ id: oldId, name: from })}, ${q.json({ id: newId, name: to })},
+                      ${effectiveDate}::date, NULL, ${future ? "pending" : "applied"}, ${future ? null : q`NOW()`}, ${actor})`;
+          };
+          if (future) {
+            // A scheduled change exists only in the history table, so a failed write must abort the save.
+            await write(tx);
+          } else {
+            try {
+              await tx.savepoint((sp) => write(sp as unknown as typeof tx));
+            } catch (error) {
+              console.error("Failed to write employee change history:", error);
+            }
+          }
+        }
+
+        await tx`
+          UPDATE employees SET
+            department_id = ${applied.department_id},
+            position_id   = ${applied.position_id},
+            sales_area_id = ${applied.sales_area_id},
+            phone         = ${next.phone},
+            is_active     = ${next.is_active},
+            updated_at    = NOW()
+          WHERE id = ${u.id}`;
+        count++;
+
+        if (prev.phone && next.phone && prev.phone.trim() !== next.phone.trim()) {
+          await tx`
+            UPDATE assets SET phone_number = ${next.phone}, updated_at = NOW()
+            WHERE btrim(phone_number) = ${prev.phone.trim()}
+              AND id IN (SELECT asset_id FROM asset_assignments WHERE employee_id = ${u.id} AND returned_at IS NULL)`;
+        }
+
+        await recordPhoneChange(tx, u.id, prev.phone, next.phone, actor, null, effectiveDate);
+      }
+      return count;
+    });
+
+    revalidatePath("/employees");
+    revalidatePath("/employees/information");
+    revalidatePath("/employees/bulk-update");
+    revalidatePath("/assets");
+    return { ok: true, updated };
+  } catch (error) {
+    console.error("Failed to bulk update employees:", error);
+    return { ok: false, error: "ไม่สามารถบันทึกข้อมูลได้ กรุณาลองใหม่" };
+  }
 }
