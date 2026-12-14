@@ -145,7 +145,9 @@ function StatusBadge({ assigned, status }: { assigned: boolean; status: string |
         ? ["Damaged", "bg-red-500", "text-red-700 bg-red-50 border-red-100"]
         : status === "retired"
           ? ["Retired", "bg-gray-400", "text-gray-600 bg-gray-100 border-gray-200"]
-          : ["Available", "bg-green-500", "text-green-700 bg-green-50 border-green-100"];
+          : status === "lost"
+            ? ["Lost", "bg-purple-500", "text-purple-700 bg-purple-50 border-purple-100"]
+            : ["Available", "bg-green-500", "text-green-700 bg-green-50 border-green-100"];
   return (
     <span className={`inline-flex items-center gap-1.5 text-xs font-medium border rounded-full px-2.5 py-1 ${cls}`}>
       <span className={`w-1.5 h-1.5 rounded-full ${dot}`} />
@@ -310,6 +312,14 @@ export default async function AssetDetailPage(props: PageProps<"/assets/[id]">) 
           )}
         </div>
       </div>
+
+      {/* หมายเหตุ */}
+      {asset.note && (
+        <div className="bg-white border border-gray-200 rounded-xl p-6">
+          <CardTitle>หมายเหตุ</CardTitle>
+          <p className="text-sm text-gray-700 whitespace-pre-wrap break-words">{asset.note}</p>
+        </div>
+      )}
 
       {/* ผู้ครอบครองปัจจุบัน */}
       {current && (

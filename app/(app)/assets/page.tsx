@@ -55,6 +55,7 @@ async function getStats(filters: Filters): Promise<AssetStats> {
           WHEN a.status = 'repair' THEN 'repair'
           WHEN a.status = 'damaged' THEN 'damaged'
           WHEN a.status = 'retired' THEN 'retired'
+          WHEN a.status = 'lost' THEN 'lost'
           ELSE 'available'
         END AS computed_status
       FROM assets a
@@ -92,6 +93,7 @@ async function getExpiringAssets(filters: Filters): Promise<ExpiringAsset[]> {
           WHEN a.status = 'repair' THEN 'repair'
           WHEN a.status = 'damaged' THEN 'damaged'
           WHEN a.status = 'retired' THEN 'retired'
+          WHEN a.status = 'lost' THEN 'lost'
           ELSE 'available'
         END AS computed_status
       FROM assets a
@@ -154,7 +156,7 @@ function formatDate(v?: string | Date | null) {
 }
 
 interface AssetRow extends Asset {
-  computed_status: "assigned" | "available" | "repair" | "damaged" | "retired";
+  computed_status: "assigned" | "available" | "repair" | "damaged" | "retired" | "lost";
 }
 
 async function getAssetTypes(): Promise<AssetType[]> {
@@ -175,6 +177,7 @@ async function getAssets(filters: Filters): Promise<{ rows: AssetRow[]; total: n
           WHEN a.status = 'repair' THEN 'repair'
           WHEN a.status = 'damaged' THEN 'damaged'
           WHEN a.status = 'retired' THEN 'retired'
+          WHEN a.status = 'lost' THEN 'lost'
           ELSE 'available'
         END AS computed_status
       FROM assets a
@@ -199,6 +202,7 @@ async function getAssets(filters: Filters): Promise<{ rows: AssetRow[]; total: n
           WHEN a.status = 'repair' THEN 'repair'
           WHEN a.status = 'damaged' THEN 'damaged'
           WHEN a.status = 'retired' THEN 'retired'
+          WHEN a.status = 'lost' THEN 'lost'
           ELSE 'available'
         END AS computed_status
       FROM assets a
@@ -222,6 +226,7 @@ function StatusBadge({ status }: { status: AssetRow["computed_status"] }) {
     repair: { cls: s.statusRepair, label: "In Repair" },
     damaged: { cls: s.statusDamaged, label: "Damaged" },
     retired: { cls: s.statusRetired, label: "Retired" },
+    lost: { cls: s.statusLost, label: "Lost" },
   } as const;
   const { cls, label } = map[status];
   return (

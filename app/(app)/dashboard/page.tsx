@@ -29,7 +29,7 @@ async function getDashboardData() {
         (SELECT COUNT(*) FROM employees WHERE is_active)::int AS active_employees,
         (SELECT COUNT(*) FROM assets)::int AS assets,
         (SELECT COUNT(DISTINCT asset_id) FROM asset_assignments WHERE returned_at IS NULL)::int AS assigned_assets,
-        (SELECT COUNT(*) FROM assets WHERE status IN ('damaged', 'retired'))::int AS inactive_assets,
+        (SELECT COUNT(*) FROM assets WHERE status IN ('damaged', 'retired', 'lost'))::int AS inactive_assets,
         (SELECT COUNT(*) FROM assets WHERE warranty_expiry IS NOT NULL AND warranty_expiry >= CURRENT_DATE AND warranty_expiry <= CURRENT_DATE + INTERVAL '30 days')::int AS expiring_soon,
         (SELECT COUNT(*) FROM employees WHERE is_active AND start_date >= date_trunc('month', CURRENT_DATE))::int AS new_employees,
         (SELECT COUNT(*) FROM assets WHERE COALESCE(purchase_date, created_at::date) >= date_trunc('month', CURRENT_DATE))::int AS new_assets

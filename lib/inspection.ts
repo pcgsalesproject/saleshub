@@ -10,6 +10,9 @@ export async function getInspectionRows(departmentId: number | null, roundId: nu
       SELECT e.id AS employee_id, aa.asset_id
       FROM employees e
       LEFT JOIN asset_assignments aa ON aa.employee_id = e.id AND aa.returned_at IS NULL
+        -- ignore orphaned assignments whose asset row no longer exists, so the
+        -- total matches the per-employee list (which INNER JOINs assets)
+        AND EXISTS (SELECT 1 FROM assets x WHERE x.id = aa.asset_id)
       WHERE e.is_active = true
         AND (${departmentId}::int IS NULL OR e.department_id = ${departmentId})
     ),

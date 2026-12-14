@@ -460,3 +460,8 @@
   background: #f3f4f6;
   color: #6b7280;
 }
+
+.statusLost {
+  background: #faf5ff;
+  color: #a855f7;
+}

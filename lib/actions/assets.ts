@@ -108,6 +108,14 @@ export async function deleteAsset(assetId: number): Promise<{ ok: true } | { ok:
   }
 
   try {
+    // Deleting an asset that is still held would leave an orphaned open
+    // assignment that inflates the holder's asset count.
+    const [held] = await sql<{ id: number }[]>`
+      SELECT id FROM asset_assignments WHERE asset_id = ${assetId} AND returned_at IS NULL LIMIT 1
+    `;
+    if (held) {
+      return { ok: false, error: "ทรัพย์สินนี้ยังมีผู้ถือครองอยู่ กรุณารับคืนก่อนลบ" };
+    }
     await sql`DELETE FROM assets WHERE id = ${assetId}`;
   } catch (error) {
     console.error("Failed to delete asset:", error);
@@ -601,7 +609,7 @@ const LEGACY_ORDER: (ImportColumn | null)[] = [
   "asset_type", "eid", null, "brand", "model", "serial_number", "purchase_date", "warranty_conditions",
 ];
 
-const IMPORT_STATUSES = ["available", "repair", "damaged", "retired"];
+const IMPORT_STATUSES = ["available", "repair", "damaged", "retired", "lost"];
 
 interface ImportRow {
   line: number;

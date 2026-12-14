@@ -59,6 +59,7 @@ const STATUS_DOT: Record<string, string> = {
   repair: "bg-orange-500",
   damaged: "bg-red-500",
   retired: "bg-gray-400",
+  lost: "bg-purple-500",
 };
 
 const RANDOM_TAG_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O/1/I to avoid confusion
@@ -429,8 +430,20 @@ export default function AssetForm({ action, assetTypes, asset, holderName }: Pro
               <option value="repair">In Repair</option>
               <option value="damaged">Damaged</option>
               <option value="retired">Retired</option>
+              <option value="lost">Lost</option>
             </select>
           </div>
+        </section>
+
+        <section className="rounded-xl border border-gray-200 bg-white p-5">
+          <h2 className="text-base font-semibold text-[#102E5A] mb-3">หมายเหตุ</h2>
+          <textarea
+            name="note"
+            rows={4}
+            defaultValue={asset?.note ?? ""}
+            placeholder="หมายเหตุเพิ่มเติม (ถ้ามี)"
+            className={inputCls}
+          />
         </section>
 
         <section className="rounded-xl border border-gray-200 bg-white p-5">
