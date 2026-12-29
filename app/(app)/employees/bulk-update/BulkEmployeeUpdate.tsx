@@ -6,6 +6,8 @@ import { bulkUpdateEmployees, type BulkEmployeeUpdate } from "@/lib/actions/empl
 import s from "./page.module.css";
 
 export interface Option { id: number; name: string }
+/** A sales area belongs to one ภาค (department); department_id is null when it is not assigned to any. */
+export interface AreaOption extends Option { department_id: number | null }
 export interface BulkEmployee {
   id: number;
   employee_id: string;
@@ -66,7 +68,7 @@ const FIELD_ICON: Record<FieldKey, string> = {
 
 export default function BulkEmployeeUpdate({
   employees, areas, positions, departments,
-}: { employees: BulkEmployee[]; areas: Option[]; positions: Option[]; departments: Option[] }) {
+}: { employees: BulkEmployee[]; areas: AreaOption[]; positions: Option[]; departments: Option[] }) {
   const [enabled, setEnabled] = useState<Set<FieldKey>>(new Set(["sales_area_id", "position_id", "phone"]));
   const [edits, setEdits] = useState<Record<number, Edit>>({});
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -83,6 +85,12 @@ export default function BulkEmployeeUpdate({
   const [pending, startTransition] = useTransition();
   const fileRef = useRef<HTMLInputElement>(null);
 
+  // With a ภาค selected, the เขตการขาย filter lists only that ภาค's areas. A ภาค with no areas has nothing to pick,
+  // so the employees of the whole ภาค are shown.
+  const areaFilterOptions = useMemo(
+    () => (fDept ? areas.filter((a) => a.department_id === Number(fDept)) : areas),
+    [areas, fDept],
+  );
   const optionsFor: Record<OptionKey, Option[]> = {
     sales_area_id: areas, position_id: positions, department_id: departments,
   };
@@ -411,15 +419,21 @@ export default function BulkEmployeeUpdate({
             <input className={s.searchInput} placeholder="ค้นหา รหัสพนักงาน, ชื่อ-นามสกุล" value={search} onChange={(e) => setSearch(e.target.value)} />
           </div>
           <label className={s.filterSelect}><span>เขตการขาย</span>
-            <select value={fArea} onChange={(e) => setFArea(e.target.value)}>
-              <option value="">ทั้งหมด</option>{areas.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+            <select value={fArea} onChange={(e) => setFArea(e.target.value)} disabled={Boolean(fDept) && areaFilterOptions.length === 0}>
+              <option value="">{fDept && areaFilterOptions.length === 0 ? "ภาคนี้ไม่มีเขตการขาย" : "ทั้งหมด"}</option>
+              {areaFilterOptions.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
             </select></label>
           <label className={s.filterSelect}><span>ตำแหน่ง</span>
             <select value={fPos} onChange={(e) => setFPos(e.target.value)}>
               <option value="">ทั้งหมด</option>{positions.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
             </select></label>
           <label className={s.filterSelect}><span>ภาค</span>
-            <select value={fDept} onChange={(e) => setFDept(e.target.value)}>
+            <select value={fDept} onChange={(e) => {
+              const next = e.target.value;
+              setFDept(next);
+              // Drop an area filter that does not belong to the newly chosen ภาค.
+              if (fArea && next && areas.find((a) => String(a.id) === fArea)?.department_id !== Number(next)) setFArea("");
+            }}>
               <option value="">ทั้งหมด</option>{departments.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
             </select></label>
           <button type="button" className={s.resetBtn} onClick={resetFilters}><Icon d={ICONS.reset} className="w-4 h-4" />รีเซ็ตตัวกรอง</button>

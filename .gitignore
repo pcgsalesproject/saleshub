@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# invoice PDFs contain employee phone numbers (never commit)
+/*.pdf

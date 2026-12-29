@@ -9,12 +9,19 @@ export async function getCurrentRole(): Promise<Role> {
   const email = data.user?.email;
   if (!email) return "viewer";
 
-  const rows = await sql<{ role: Role }[]>`
-    SELECT role FROM users
-    WHERE lower(email) = lower(${email}) AND is_active
-    LIMIT 1
-  `;
-  return rows[0]?.role ?? "viewer";
+  try {
+    const rows = await sql<{ role: Role }[]>`
+      SELECT role FROM users
+      WHERE lower(email) = lower(${email}) AND is_active
+      LIMIT 1
+    `;
+    return rows[0]?.role ?? "viewer";
+  } catch (err) {
+    // DB unreachable (e.g. DNS/network failure): fall back to least privilege
+    // instead of crashing every page that renders the layout.
+    console.error("getCurrentRole: database unreachable", err);
+    return "viewer";
+  }
 }
 
 export async function requireRole(...allowed: Role[]): Promise<Role> {

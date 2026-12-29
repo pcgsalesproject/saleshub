@@ -7,9 +7,11 @@ import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/roles";
 import type { FormActionState } from "@/lib/actions/assets";
 import { CHANGE_TYPES } from "@/lib/employee-change-types";
-import { currentUserEmail, lookupName, recordPhoneChange } from "@/lib/employee-change-server";
+import { currentUserEmail, lookupName, recordPhoneChange, salesAreaConflict } from "@/lib/employee-change-server";
 
 const PHOTO_BUCKET = "employee-photos";
+
+class AreaConflictError extends Error {}
 
 export async function uploadEmployeePhoto(
   employeeId: number,
@@ -82,6 +84,11 @@ export async function createEmployee(formData: FormData) {
 
   const f = extractFields(formData);
 
+  if (f.is_active) {
+    const conflict = await salesAreaConflict(sql, f.sales_area_id);
+    if (conflict) throw new Error(conflict);
+  }
+
   try {
     await sql`
       INSERT INTO employees
@@ -114,6 +121,11 @@ export async function updateEmployee(id: number, formData: FormData) {
   try {
     await sql.begin(async (tx) => {
     const [prev] = await tx`SELECT phone, department_id, position_id, sales_area_id FROM employees WHERE id = ${id}`;
+    // Only when the area changes, so editing other fields of a legacy duplicate is not blocked
+    if (f.is_active && (f.sales_area_id !== (prev?.sales_area_id ?? null))) {
+      const conflict = await salesAreaConflict(tx, f.sales_area_id, id);
+      if (conflict) throw new AreaConflictError(conflict);
+    }
     await tx`
       UPDATE employees SET
         employee_id   = ${f.employee_id},
@@ -175,6 +187,7 @@ export async function updateEmployee(id: number, formData: FormData) {
     }
     });
   } catch (error) {
+    if (error instanceof AreaConflictError) throw new Error(error.message);
     console.error("Failed to update employee:", error);
     throw new Error("ไม่สามารถอัปเดตข้อมูลพนักงานได้ อาจมีรหัสพนักงานหรือข้อมูลบางอย่างซ้ำในระบบ");
   }
@@ -271,6 +284,13 @@ export async function recordEmployeeChange(
 
       const oldName = await lookupName(tx, type, currentId);
       const [{ due }] = await tx`SELECT ${effective}::date <= (NOW() AT TIME ZONE 'Asia/Bangkok')::date AS due`;
+
+      // A future-dated change may be scheduled freely (the current holder can leave before then);
+      // the one-salesperson-per-area rule is enforced only when the change takes effect.
+      if (due && type.key === "sales_area_transfer") {
+        const conflict = await salesAreaConflict(tx, newId, employeeId);
+        if (conflict) return conflict;
+      }
 
       await tx`
         INSERT INTO employee_change_history
@@ -403,6 +423,13 @@ export async function bulkUpdateEmployees(
           }
         }
 
+        // Checked against what is actually written now; a scheduled (future) area change is not blocked
+        const areaToCheck = applied.sales_area_id;
+        if (next.is_active && (areaToCheck !== prev.sales_area_id || !prev.is_active)) {
+          const conflict = await salesAreaConflict(tx, areaToCheck, u.id);
+          if (conflict) throw new AreaConflictError(conflict);
+        }
+
         await tx`
           UPDATE employees SET
             department_id = ${applied.department_id},
@@ -432,6 +459,7 @@ export async function bulkUpdateEmployees(
     revalidatePath("/assets");
     return { ok: true, updated };
   } catch (error) {
+    if (error instanceof AreaConflictError) return { ok: false, error: error.message };
     console.error("Failed to bulk update employees:", error);
     return { ok: false, error: "ไม่สามารถบันทึกข้อมูลได้ กรุณาลองใหม่" };
   }

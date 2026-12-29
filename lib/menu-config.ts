@@ -5,6 +5,7 @@ export const MENU_OPTIONS = [
   { key: "assignments", label: "การมอบหมาย", description: "รายการรับและคืนทรัพย์สิน" },
   { key: "asset_history", label: "ประวัติทรัพย์สิน", description: "ประวัติการเปลี่ยนแปลงทรัพย์สิน" },
   { key: "inspection", label: "ตรวจนับ", description: "ตรวจนับและรายงานผลตรวจ" },
+  { key: "expense_monitor", label: "Expense Monitor", description: "ค่าโทรศัพท์มือถือ การเรียกเก็บและรายงาน" },
 ] as const;
 
 // Where each menu opens, used to pick a Viewer's landing page.
@@ -15,6 +16,7 @@ export const MENU_HOME: Record<(typeof MENU_OPTIONS)[number]["key"], string> = {
   assignments: "/assignments",
   asset_history: "/asset-history",
   inspection: "/inspection/summary",
+  expense_monitor: "/expense-monitor/dashboard",
 };
 
 export type MenuKey = (typeof MENU_OPTIONS)[number]["key"];

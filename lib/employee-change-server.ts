@@ -17,6 +17,27 @@ export async function lookupName(q: Queryable, type: ChangeTypeDef, id: unknown)
   return (row?.name as string | undefined) ?? null;
 }
 
+/**
+ * One sales area = one active salesperson. Returns an error message when another active
+ * employee already holds the area, otherwise null.
+ */
+export async function salesAreaConflict(
+  q: Queryable,
+  areaId: number | null | undefined,
+  excludeEmployeeId?: number
+): Promise<string | null> {
+  if (typeof areaId !== "number") return null;
+  const [row] = await q`
+    SELECT e.first_name, e.last_name, e.employee_id, a.area_name
+    FROM employees e
+    JOIN sales_areas a ON a.id = e.sales_area_id
+    WHERE e.sales_area_id = ${areaId} AND e.is_active
+      AND (${excludeEmployeeId ?? null}::int IS NULL OR e.id <> ${excludeEmployeeId ?? null}::int)
+    LIMIT 1`;
+  if (!row) return null;
+  return `เขตการขาย "${row.area_name}" มีพนักงานขายอยู่แล้ว (${row.first_name} ${row.last_name} รหัส ${row.employee_id}) 1 เขตมีพนักงานขายได้ 1 คนเท่านั้น`;
+}
+
 /** Writes a phone-number change to the history timeline. Never throws: a missing history table must not block the save. */
 export async function recordPhoneChange(
   tx: postgres.TransactionSql,
@@ -61,6 +82,14 @@ export async function applyDueChanges(employeeId: number): Promise<void> {
         const type = CHANGE_TYPES.find((t) => t.key === row.change_type);
         if (!type) continue;
         const newId = (row.new_value as { id: number | null }).id;
+        if (type.key === "sales_area_transfer") {
+          // Still occupied on the effective date: leave it pending until the area is free
+          const conflict = await salesAreaConflict(tx, newId, employeeId);
+          if (conflict) {
+            console.warn(`Pending area change ${row.id} not applied: ${conflict}`);
+            continue;
+          }
+        }
         await tx`UPDATE employees SET ${tx(type.column)} = ${newId}, updated_at = NOW() WHERE id = ${employeeId}`;
         await tx`UPDATE employee_change_history SET status = 'applied', applied_at = NOW() WHERE id = ${row.id}`;
       }
